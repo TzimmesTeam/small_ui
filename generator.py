@@ -1,5 +1,3 @@
-# generator.py
-"""Векторизованный генератор сделок для нагрузочного тестирования."""
 import numpy as np
 import pandas as pd
 from pathlib import Path
@@ -58,20 +56,18 @@ PROFILES = {
     },
 }
 
-DAY_CONVENTIONS = ["ACT/ACT", "ACT/365", "ACT/360", "30/360", "30E/360"]
+DAY_CONVENTIONS = ["ACT/ACT", "ACT/ACT ISDA", "ACT/365"]
 
 
 def generate_deals(count: int, profile: str, report_date: str, output_path: Path, seed: int = 42) -> Path:
-    """Генерирует CSV файл со сделками. Записывает порциями по 100k строк."""
     rng = np.random.default_rng(seed)
     prof = PROFILES[profile]
-
     est_cf = int(count * prof["cf_per_deal"])
     est_pv = est_cf * 7
 
-    console.print(f"[bold]Генерация {count:,} сделок[/bold]")
-    console.print(f"[dim]Профиль: {profile} | Отчётная дата: {report_date}[/dim]")
-    console.print(f"[dim]Оценка: ~{est_cf:,} cashflow строк, ~{est_pv:,} PV строк[/dim]\n")
+    console.print(f"[bold]Generating {count:,} deals[/bold]")
+    console.print(f"[dim]Profile: {profile} | Report date: {report_date}[/dim]")
+    console.print(f"[dim]Estimate: ~{est_cf:,} cashflow rows, ~{est_pv:,} PV rows[/dim]\n")
 
     batch_size = 100_000
 
@@ -79,16 +75,14 @@ def generate_deals(count: int, profile: str, report_date: str, output_path: Path
         TextColumn("[progress.description]{task.description}"),
         BarColumn(),
         TaskProgressColumn(),
-        TextColumn("•"),
+        TextColumn("|"),
         TimeElapsedColumn(),
         transient=True,
     ) as progress:
-        task = progress.add_task("Генерация сделок...", total=count)
-
+        task = progress.add_task("Generating...", total=count)
         for start in range(0, count, batch_size):
             n = min(batch_size, count - start)
             df = _generate_batch(rng, n, start, prof, report_date)
-
             df.to_csv(
                 output_path,
                 mode='a' if start > 0 else 'w',
@@ -100,18 +94,14 @@ def generate_deals(count: int, profile: str, report_date: str, output_path: Path
             progress.update(task, advance=n)
 
     size_mb = output_path.stat().st_size / (1024 * 1024)
-    console.print(f"\n[green]✅ Сгенерировано: {output_path} ({size_mb:.1f} MB, {count:,} сделок)[/green]")
+    console.print(f"\n[green]Done: {output_path} ({size_mb:.1f} MB, {count:,} deals)[/green]")
     return output_path
 
 
 def _generate_batch(rng, n, start_idx, prof, report_date):
-    """Векторизованная генерация одного батча."""
     base_ts = np.datetime64(report_date)
-
-    # === deal_id ===
     deal_ids = np.arange(start_idx + 1, start_idx + n + 1)
 
-    # === discriminator ===
     disc_names = list(prof["discriminators"].keys())
     disc_probs = np.array(list(prof["discriminators"].values()))
     disc_probs = disc_probs / disc_probs.sum()
@@ -121,11 +111,9 @@ def _generate_batch(rng, n, start_idx, prof, report_date):
     rgm_mask = discriminators == "RGM"
     simple_mask = discriminators == "SIMPLE"
 
-    # === currency / principal ===
     currency_ids = np.full(n, "RUB")
     principal = rng.uniform(100_000, 10_000_000, size=n)
 
-    # === Даты ===
     days_before = rng.integers(365, 365 * 3, size=n)
     deal_dttms = base_ts - days_before.astype('timedelta64[D]')
 
@@ -141,7 +129,6 @@ def _generate_batch(rng, n, start_idx, prof, report_date):
     deal_dttm_strs = deal_dttms.astype(str)
     maturity_dttm_strs = maturity_dttms.astype(str)
 
-    # === rate_type ===
     if prof.get("has_float"):
         fs = prof.get("float_share", 0.2)
         rate_types = rng.choice(["FIXED", "FLOAT"], size=n, p=[1 - fs, fs])
@@ -149,11 +136,9 @@ def _generate_batch(rng, n, start_idx, prof, report_date):
         rate_types = np.full(n, "FIXED")
     float_mask = rate_types == "FLOAT"
 
-    # === interest_rate / day_convention ===
     interest_rates = rng.uniform(5.0, 20.0, size=n)
     day_conventions = rng.choice(DAY_CONVENTIONS, size=n)
 
-    # === regular_payment_rule (ANN, RGM) ===
     reg_p = prof.get("regular_periods", {"1M": 1.0})
     reg_names = list(reg_p.keys())
     reg_probs = np.array(list(reg_p.values()))
@@ -166,7 +151,6 @@ def _generate_batch(rng, n, start_idx, prof, report_date):
     regular_period = np.where(ann_rgm, reg_choices, "")
     regular_day = np.where(ann_rgm, reg_days, "")
 
-    # === interest_payment_rule (SIMPLE, не ENDDATE) ===
     int_p = prof.get("interest_periods", {"1Y": 1.0})
     int_names = list(int_p.keys())
     int_probs = np.array(list(int_p.values()))
@@ -181,11 +165,9 @@ def _generate_batch(rng, n, start_idx, prof, report_date):
     int_period = np.where(simple_has_rule, int_choices, "")
     int_day = np.where(simple_has_rule, int_days, "")
 
-    # === base_indicator (FLOAT) ===
     base_indicator = np.where(float_mask, "RUSFAR", "")
     base_indicator_rate = np.where(float_mask, rng.uniform(5.0, 15.0, size=n).round(6).astype(str), "")
 
-    # === DataFrame ===
     empty = np.full(n, "", dtype=object)
     data = {
         "report_dttm": np.full(n, report_date),
@@ -237,5 +219,4 @@ def _generate_batch(rng, n, start_idx, prof, report_date):
         "indicator_lag_cd": empty.copy(),
         "sub_indicator_lag_cd": empty.copy(),
     }
-
     return pd.DataFrame(data)[TARGET_COLUMNS]

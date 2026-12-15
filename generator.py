@@ -1,3 +1,6 @@
+import json
+import os
+from datetime import date
 import numpy as np
 import pandas as pd
 from pathlib import Path
@@ -5,6 +8,17 @@ from rich.console import Console
 from rich.progress import Progress, BarColumn, TextColumn, TimeElapsedColumn, TaskProgressColumn
 
 console = Console()
+
+
+def market_snapshot():
+    root = Path(os.environ.get("MARKET_DIR", Path(__file__).resolve().parents[1] / "infrastructure/devops/apps/market"))
+    as_of = date.fromisoformat(json.loads((root / "curve.json").read_text())["report_date"])
+    history = json.loads((root / "rates.json").read_text())["CBKEY1M"]
+    last = max(history, key=lambda r: date.fromisoformat(r["from"]))
+    if date.fromisoformat(last["from"]) > as_of:
+        raise ValueError("future key rate in market snapshot")
+    return as_of.isoformat(), last["value"]
+
 
 TARGET_COLUMNS = [
     "report_dttm", "discriminator", "deal_id", "currency_id", "start_principal_amt",
@@ -60,6 +74,9 @@ DAY_CONVENTIONS = ["ACT/ACT", "ACT/ACT ISDA", "ACT/365"]
 
 
 def generate_deals(count: int, profile: str, report_date: str, output_path: Path, seed: int = 42) -> Path:
+    as_of, key_rate = market_snapshot()
+    if report_date != as_of:
+        raise ValueError("report date does not match market snapshot")
     rng = np.random.default_rng(seed)
     prof = PROFILES[profile]
     est_cf = int(count * prof["cf_per_deal"])
@@ -82,7 +99,7 @@ def generate_deals(count: int, profile: str, report_date: str, output_path: Path
         task = progress.add_task("Generating...", total=count)
         for start in range(0, count, batch_size):
             n = min(batch_size, count - start)
-            df = _generate_batch(rng, n, start, prof, report_date)
+            df = _generate_batch(rng, n, start, prof, report_date, key_rate)
             df.to_csv(
                 output_path,
                 mode='a' if start > 0 else 'w',
@@ -98,7 +115,7 @@ def generate_deals(count: int, profile: str, report_date: str, output_path: Path
     return output_path
 
 
-def _generate_batch(rng, n, start_idx, prof, report_date):
+def _generate_batch(rng, n, start_idx, prof, report_date, key_rate):
     base_ts = np.datetime64(report_date)
     deal_ids = np.arange(start_idx + 1, start_idx + n + 1)
 
@@ -136,7 +153,7 @@ def _generate_batch(rng, n, start_idx, prof, report_date):
         rate_types = np.full(n, "FIXED")
     float_mask = rate_types == "FLOAT"
 
-    interest_rates = rng.uniform(5.0, 20.0, size=n)
+    interest_rates = rng.uniform(0.05, 0.20, size=n)
     day_conventions = rng.choice(DAY_CONVENTIONS, size=n)
 
     reg_p = prof.get("regular_periods", {"1M": 1.0})
@@ -165,8 +182,8 @@ def _generate_batch(rng, n, start_idx, prof, report_date):
     int_period = np.where(simple_has_rule, int_choices, "")
     int_day = np.where(simple_has_rule, int_days, "")
 
-    base_indicator = np.where(float_mask, "RUSFAR", "")
-    base_indicator_rate = np.where(float_mask, rng.uniform(5.0, 15.0, size=n).round(6).astype(str), "")
+    base_indicator = np.where(float_mask, "CBKEY1M", "")
+    base_indicator_rate = np.where(float_mask, str(key_rate), "")
 
     empty = np.full(n, "", dtype=object)
     data = {

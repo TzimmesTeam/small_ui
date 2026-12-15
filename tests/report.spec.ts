@@ -13,6 +13,7 @@ test('keyboard, stale run, failed import, filtered downloads and paging',async({
  })
  await page.goto('/?run='+first)
  await expect(page.getByText('Публикуем отчёт…')).toBeVisible()
+ await page.getByText('Открыть по UUID').click()
  const input=page.getByLabel('Идентификатор запуска')
  await input.fill(second)
  await input.press('Enter')

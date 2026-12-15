@@ -1,6 +1,23 @@
 {
-  "name":"irrbb-report","version":"1.0.0","private":true,"type":"module",
-  "scripts":{"dev":"vite","build":"tsc --noEmit && vite build","test":"playwright test"},
-  "dependencies":{"react":"19.2.3","react-dom":"19.2.3"},
-  "devDependencies":{"@types/react":"19.2.7","@types/react-dom":"19.2.3","typescript":"5.9.3","vite":"7.3.2","@playwright/test":"1.57.0"}
+  "name": "irrbb-report",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "test": "playwright test"
+  },
+  "dependencies": {
+    "fflate": "^0.8.3",
+    "react": "19.2.3",
+    "react-dom": "19.2.3"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.57.0",
+    "@types/react": "19.2.7",
+    "@types/react-dom": "19.2.3",
+    "typescript": "5.9.3",
+    "vite": "7.3.2"
+  }
 }

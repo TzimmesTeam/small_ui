@@ -6,6 +6,10 @@ type Page = {revision:string; rows:Record<string,string>[]; next:string}
 const labels:Record<string,string> = {base:"Базовый",parallel_up:"Параллельный ↑",parallel_down:"Параллельный ↓",steepener:"Рост наклона",flattener:"Снижение наклона",short_up:"Короткие ↑",short_down:"Короткие ↓"}
 const currency:Record<string,string> = {"643":"RUB","840":"USD","978":"EUR","156":"CNY"}
 const money = (value:string) => value ? value.replace(/(\d)(?=(\d{3})+\.)/g,'$1 ').replace('.',',') : '—'
+const importLabels:Record<string,string> = {
+ active:'импорт завершён', pending:'идёт импорт', failed:'импорт не удался, повтор запланирован',
+ disabled:'отключён', unavailable:'статус недоступен'
+}
 const unique = (values:string[]) => [...new Set(values)]
 const current = () => new URLSearchParams(location.search).get('run')||''
 
@@ -52,7 +56,7 @@ function Result({id}:{id:string}){
      timer=window.setTimeout(load,1500)
     }else if(response.ok&&data.summary){
      setReport(data)
-     if(data.import_status==='pending')timer=window.setTimeout(load,4000)
+     if(['pending','failed','unavailable'].includes(data.import_status))timer=window.setTimeout(load,data.import_status==='pending'?4000:30000)
     }else throw new Error(data.error||data.state||'Отчёт недоступен')
    }catch(error){if(!controller.signal.aborted){setFailed(true);setMessage(String(error))}}
   }
@@ -67,7 +71,7 @@ function Result({id}:{id:string}){
   <section>
    <div className="heading"><h2>Стоимость портфеля</h2><span role="status">Готово · {summary.deals} сделок · {summary.rows.toLocaleString('ru')} строк</span></div>
    <div className="heading"><label>Срок<select value={bucket} onChange={event=>setBucket(event.target.value)}>{unique(summary.totals.map(item=>item.bucket)).sort((left,right)=>left==='all'?-1:right==='all'?1:left==='1d'?-1:right==='1d'?1:parseInt(left)-parseInt(right)).map(value=><option key={value} value={value}>{value==='all'?'Все сроки':value}</option>)}</select></label>
-   <small>Версия {revision.slice(0,12)} · ClickHouse: {report.import_status}</small></div>
+   <small>Версия {revision.slice(0,12)} · ClickHouse · {importLabels[report.import_status]||report.import_status}</small></div>
    <div className="scroll"><table><thead><tr><th>Валюта</th><th>Сценарий</th><th>NPV</th><th>Δ NPV к базе</th></tr></thead>
     <tbody>{summary.totals.filter(item=>item.bucket===bucket).map(item=><tr key={item.currency+item.scenario}><td>{currency[item.currency]||item.currency}</td><td>{labels[item.scenario]||item.scenario}</td><td>{money(item.npv)}</td><td className={item.delta.startsWith('-')?'loss':''}>{money(item.delta)}</td></tr>)}</tbody>
    </table></div>

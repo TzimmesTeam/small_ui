@@ -16,7 +16,7 @@ test('keyboard, stale run, failed import, filtered downloads and paging',async({
  const input=page.getByLabel('Идентификатор запуска')
  await input.fill(second)
  await input.press('Enter')
- await expect(page.getByText(/ClickHouse: failed/)).toBeVisible()
+ await expect(page.getByText(/импорт не удался/)).toBeVisible()
  await page.getByRole('button',{name:'Далее'}).click()
  await expect(page.getByText('close',{exact:true})).toBeVisible()
  await page.getByLabel('Сделка',{exact:true}).fill('1')
@@ -28,4 +28,19 @@ test('keyboard, stale run, failed import, filtered downloads and paging',async({
   await link.click()
   expect((await pending).suggestedFilename()).toBe('test.'+format)
  }
+})
+
+test('live SIMPLE report through nginx',async({page})=>{
+ const url=process.env.REPORT_TEST_URL
+ test.skip(!url,'Set REPORT_TEST_URL to a completed 1.5M SIMPLE run')
+ await page.goto(url!)
+ await expect(page.getByText(/Готово · 1500000 сделок/)).toBeVisible({timeout:15000})
+ await expect(page.locator('section').first().locator('tbody tr')).toHaveCount(28)
+ const details=page.locator('section').last()
+ await expect(details.locator('tbody tr')).toHaveCount(50,{timeout:15000})
+ await page.getByRole('button',{name:'Далее'}).click()
+ await expect(page.getByText(/Страница 2/)).toBeVisible({timeout:15000})
+ await page.getByLabel('Сделка',{exact:true}).fill('1')
+ await page.getByRole('button',{name:'Применить'}).click()
+ await expect(details.locator('tbody tr')).toHaveCount(14,{timeout:15000})
 })

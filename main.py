@@ -920,7 +920,9 @@ def interactive_menu():
             profile = profile_map.get(profile_choice, "balanced")
 
             deals = IntPrompt.ask("Number of deals", default=1_000_000)
-            report_date = Prompt.ask("Report date (YYYY-MM-DD)", default="2026-12-15")
+            from generator import market_snapshot
+            report_date, _ = market_snapshot()
+            console.print(f"Report date: {report_date}")
 
             if Confirm.ask(f"\nRun {deals:,} deals (profile: {profile})?"):
                 run_million_deals(profile=profile, deals=deals, report_date=report_date)
